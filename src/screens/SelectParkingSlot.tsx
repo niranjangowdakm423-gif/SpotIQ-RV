@@ -13,6 +13,7 @@ interface SelectParkingSlotProps {
   onUpdateDuration: (hours: number) => void;
   activeLevel: 'B1' | 'B2' | 'B3';
   onChangeLevel: (level: 'B1' | 'B2' | 'B3') => void;
+  isDesktop?: boolean;
 }
 
 export const SelectParkingSlot: React.FC<SelectParkingSlotProps> = ({
@@ -25,6 +26,7 @@ export const SelectParkingSlot: React.FC<SelectParkingSlotProps> = ({
   onUpdateDuration,
   activeLevel,
   onChangeLevel,
+  isDesktop = false,
 }) => {
   const currentSlots = slots.filter((s) => s.level === activeLevel);
   const openSlotsCount = currentSlots.filter((s) => s.status === 'available').length;
@@ -139,8 +141,15 @@ export const SelectParkingSlot: React.FC<SelectParkingSlotProps> = ({
         </div>
       </section>
 
-      {/* Driveway & Interactive Bay Grid Blueprint */}
-      <main className="px-4 py-3 flex-1">
+      {/* Driveway & Interactive Bay Grid Blueprint (+ Sticky Summary Side Panel on Desktop) */}
+      <div
+        className={
+          isDesktop
+            ? 'flex-1 grid grid-cols-12 gap-6 max-w-6xl mx-auto w-full px-6 py-6 items-start'
+            : 'flex-1 flex flex-col'
+        }
+      >
+      <main className={isDesktop ? 'col-span-7 xl:col-span-8' : 'px-4 py-3 flex-1'}>
         {/* Directional Header */}
         <div className="flex items-center justify-between mb-2 px-1 text-[11px] text-[#bac9cc] font-semibold">
           <span className="flex items-center gap-1">
@@ -201,9 +210,15 @@ export const SelectParkingSlot: React.FC<SelectParkingSlotProps> = ({
         </div>
       </main>
 
-      {/* Selected Slot Summary & Continue Action (Integrated naturally at the bottom after all slots) */}
-      <section className="w-full bg-[#101319] border-t border-[#272a30]/80 px-4 pt-5 pb-10 mt-6 shadow-2xl">
-        <div className="max-w-md mx-auto flex flex-col gap-3">
+      {/* Selected Slot Summary & Continue Action (Side Card on Desktop, Bottom Section on Mobile) */}
+      <section
+        className={
+          isDesktop
+            ? 'col-span-5 xl:col-span-4 sticky top-20 rounded-2xl bg-[#141820] border border-white/10 p-5 shadow-2xl'
+            : 'w-full bg-[#101319] border-t border-[#272a30]/80 px-4 pt-5 pb-10 mt-6 shadow-2xl'
+        }
+      >
+        <div className={isDesktop ? 'flex flex-col gap-4' : 'max-w-md mx-auto flex flex-col gap-3'}>
           {/* Top Row: Slot Info & Amenities */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -290,6 +305,7 @@ export const SelectParkingSlot: React.FC<SelectParkingSlotProps> = ({
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 };

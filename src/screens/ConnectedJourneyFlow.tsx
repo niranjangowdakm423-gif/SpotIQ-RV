@@ -6,6 +6,7 @@ interface ConnectedJourneyFlowProps {
   onNavigate: (screen: ScreenId) => void;
   slots: ParkingSlot[];
   availableSlotsCount: number;
+  isDesktop?: boolean;
 }
 
 interface ParkingFacility {
@@ -27,6 +28,7 @@ interface ParkingFacility {
 export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
   onNavigate,
   availableSlotsCount,
+  isDesktop = false,
 }) => {
   const [activeFilter, setActiveFilter] = useState<'closest' | 'ev' | 'covered' | 'lowest'>('closest');
   const [searchQuery, setSearchQuery] = useState('Mysore Palace East Gate');
@@ -147,7 +149,7 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#080B10] text-[#e1e2ea] relative pb-20">
+    <div className={`flex flex-col min-h-screen bg-[#080B10] text-[#e1e2ea] relative ${isDesktop ? 'pb-6' : 'pb-20'}`}>
       {/* Toast Notification */}
       {gpsToast && (
         <div className="fixed top-16 left-4 right-4 max-w-md mx-auto z-50 p-3 rounded-2xl bg-[#001f24]/95 text-[#00e5ff] border border-[#00e5ff]/50 shadow-2xl backdrop-blur-xl flex items-center justify-between text-xs font-bold animate-slide-down">
@@ -269,9 +271,16 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col relative w-full">
+      <main
+        className={
+          isDesktop
+            ? 'flex-1 grid grid-cols-12 gap-5 p-5 w-full max-w-[1600px] mx-auto items-start'
+            : 'flex-1 flex flex-col relative w-full'
+        }
+      >
+        <div className={isDesktop ? 'col-span-7 xl:col-span-8 flex flex-col gap-3 min-w-0' : 'contents'}>
         {/* Top Search & Filter Bar */}
-        <div className="px-4 pt-3 pb-2 w-full z-20 flex flex-col gap-2">
+        <div className={`${isDesktop ? 'px-0 pt-0 pb-0' : 'px-4 pt-3 pb-2'} w-full z-20 flex flex-col gap-2`}>
           {/* Interactive Search Bar */}
           <form
             onSubmit={handleSearchSubmit}
@@ -367,7 +376,13 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
         )}
 
         {/* REAL GOOGLE MAP CANVAS */}
-        <div className="relative w-full h-[380px] -mt-1 overflow-hidden bg-[#080B10]">
+        <div
+          className={`relative w-full overflow-hidden bg-[#080B10] ${
+            isDesktop
+              ? 'h-[calc(100vh-260px)] min-h-[520px] rounded-2xl border border-white/10 shadow-2xl'
+              : 'h-[380px] -mt-1'
+          }`}
+        >
           {/* Real Google Map Live Iframe */}
           <iframe
             title="Google Maps - Mysuru Smart Parking"
@@ -481,12 +496,21 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
             })}
           </div>
         </div>
+        </div>
 
-        {/* Bottom Sheet Details & Parking Cards */}
-        <div className="relative z-30 -mt-2 rounded-t-3xl bg-[#080B10] shadow-[0_-16px_36px_rgba(0,0,0,0.7)] pt-3 px-4 pb-8 flex flex-col border-t border-[#272a30]/60">
-          <div className="w-full flex justify-center pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-[#32353b]" />
-          </div>
+        {/* Bottom Sheet Details & Parking Cards (Right Sidebar Panel on Desktop) */}
+        <div
+          className={
+            isDesktop
+              ? 'col-span-5 xl:col-span-4 rounded-2xl bg-[#0e1218] border border-white/10 shadow-2xl p-5 flex flex-col max-h-[calc(100vh-160px)] overflow-y-auto'
+              : 'relative z-30 -mt-2 rounded-t-3xl bg-[#080B10] shadow-[0_-16px_36px_rgba(0,0,0,0.7)] pt-3 px-4 pb-8 flex flex-col border-t border-[#272a30]/60'
+          }
+        >
+          {!isDesktop && (
+            <div className="w-full flex justify-center pb-2">
+              <div className="w-12 h-1.5 rounded-full bg-[#32353b]" />
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-1 pb-2">
             <div className="flex items-center gap-2">

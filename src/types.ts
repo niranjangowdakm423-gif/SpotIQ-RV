@@ -1,7 +1,6 @@
 import { ParkingSlot } from './utils/parkingRules.ts';
 
 export type ScreenId =
-  | 'mobile-auth-showcase'
   | 'auth-driver'
   | 'auth-renter'
   | 'renter-dashboard'
@@ -11,8 +10,7 @@ export type ScreenId =
   | 'booking-confirmation'
   | 'active-journey'
   | 'my-bookings'
-  | 'driver-companion'
-  | 'prototype-reel';
+  | 'driver-companion';
 
 export interface Vehicle {
   id: string;
