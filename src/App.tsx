@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { ScreenId, Booking, Vehicle } from './types.ts';
+import { ScreenId, Booking, Vehicle, ParkingMode } from './types.ts';
 import {
   ParkingSlot,
   countAvailableSlots,
@@ -19,6 +19,8 @@ import {
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { DesktopSidebar } from './components/DesktopSidebar.tsx';
 import { useDeviceMode } from './hooks/useDeviceMode.ts';
+import { useLiveLocation } from './hooks/useLiveLocation.ts';
+import { useParkingSession, formatClockTime } from './hooks/useParkingSession.ts';
 import { AuthScreen, UserRole } from './screens/AuthScreen.tsx';
 import { RenterDashboard } from './screens/RenterDashboard.tsx';
 import { ConnectedJourneyFlow } from './screens/ConnectedJourneyFlow.tsx';
@@ -31,7 +33,10 @@ import { UnifiedDriverCompanion } from './screens/UnifiedDriverCompanion.tsx';
 
 export default function App() {
   // Automatically detect user hardware (Laptop/Desktop vs Mobile)
-  const { isDesktop, hardwareLabel, modeOverride, setModeOverride } = useDeviceMode();
+  const { isDesktop } = useDeviceMode();
+
+  // Live hardware GPS location (no hardcoded Mysore default)
+  const liveLocation = useLiveLocation();
 
   // Opens into Sign-In Page (adapts automatically to Desktop split-screen or Native Mobile)
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('auth-driver');
@@ -47,6 +52,7 @@ export default function App() {
     ...INITIAL_SLOTS_B3,
   ]);
   const [durationHours, setDurationHours] = useState<number>(2);
+  const [parkingMode, setParkingMode] = useState<ParkingMode>('fixed');
   const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
   const [liveToast, setLiveToast] = useState<{ message: string; type: 'available' | 'occupied' } | null>(null);
 
@@ -56,6 +62,90 @@ export default function App() {
     allSlots.find((s) => s.status === 'selected') ||
     allSlots[0];
   const [selectedSlot, setSelectedSlot] = useState<ParkingSlot>(defaultB04);
+
+  // Live Active Parking Session Countdown / Unlimited Pay-As-You-Park Meter
+  const parkingSession = useParkingSession(
+    selectedSlot.code,
+    selectedSlot.level,
+    selectedSlot.ratePerHour || 30,
+    (warningMsg) => {
+      setLiveToast({ message: warningMsg, type: 'occupied' });
+      setTimeout(() => setLiveToast(null), 6000);
+    }
+  );
+
+  // Switch active fixed session into Unlimited Pay-As-You-Park mid-stay
+  const handleSwitchToUnlimited = () => {
+    parkingSession.switchToUnlimited();
+    setParkingMode('unlimited');
+    setBookings((prev) => {
+      const activeIdx = prev.findIndex((b) => b.status === 'active');
+      if (activeIdx === -1) return prev;
+      return prev.map((booking, idx) =>
+        idx === activeIdx
+          ? {
+              ...booking,
+              endTime: 'Open (Pay on Exit)',
+              parkingMode: 'unlimited',
+              paymentMethod: 'UPI AutoPay (Metered)',
+            }
+          : booking
+      );
+    });
+  };
+
+  // End Unlimited stay & settle live running bill on exit
+  const handleEndUnlimitedSession = () => {
+    const { finalCost, exitTime } = parkingSession.endUnlimitedSession();
+    setBookings((prev) => {
+      const activeIdx = prev.findIndex((b) => b.status === 'active');
+      if (activeIdx === -1) return prev;
+      return prev.map((booking, idx) =>
+        idx === activeIdx
+          ? {
+              ...booking,
+              endTime: exitTime,
+              totalAmount: finalCost,
+              status: 'completed',
+              paymentMethod: 'UPI AutoPay (Settled on Exit)',
+            }
+          : booking
+      );
+    });
+    setLiveToast({
+      message: `Unlimited stay ended at ${exitTime} • Settled ₹${finalCost.toFixed(2)} via UPI AutoPay`,
+      type: 'available',
+    });
+    setTimeout(() => setLiveToast(null), 4500);
+  };
+
+  // One-tap remote session extension (+30m / +1h) synced with active booking
+  const handleExtendSession = (minutes: number) => {
+    const ratePerHour = selectedSlot.ratePerHour || 30;
+    const { extraCost, newEndTime } = parkingSession.extendSession(minutes, ratePerHour);
+
+    setBookings((prev) => {
+      const activeIdx = prev.findIndex((b) => b.status === 'active');
+      if (activeIdx === -1) return prev;
+      return prev.map((booking, idx) =>
+        idx === activeIdx
+          ? {
+              ...booking,
+              endTime: newEndTime,
+              durationHours: Number((booking.durationHours + minutes / 60).toFixed(2)),
+              totalAmount: Number((booking.totalAmount + extraCost).toFixed(2)),
+            }
+          : booking
+      );
+    });
+
+    const label = minutes === 60 ? '+1h' : `+${minutes}m`;
+    setLiveToast({
+      message: `Session extended (${label}) • Valid until ${newEndTime} (+₹${extraCost.toFixed(0)} billed via UPI)`,
+      type: 'available',
+    });
+    setTimeout(() => setLiveToast(null), 4000);
+  };
 
   // Level-filtered slots
   const levelSlots = allSlots.filter((s) => s.level === activeLevel);
@@ -132,22 +222,28 @@ export default function App() {
     );
   };
 
-  const handleConfirmBooking = (vehicle: Vehicle, total: number) => {
+  const handleConfirmBooking = (vehicle: Vehicle, total: number, mode: ParkingMode = 'fixed') => {
+    const now = Date.now();
+    const end = now + durationHours * 60 * 60 * 1000;
+    const isUnlimited = mode === 'unlimited';
+    parkingSession.resetSessionForBooking(durationHours, mode, selectedSlot.ratePerHour || 30);
+
     const newBooking: Booking = {
-      id: `book-${Date.now()}`,
-      passId: 'SPQ-MY-89241',
+      id: `book-${now}`,
+      passId: `SPQ-MY-${Math.floor(10000 + Math.random() * 90000)}`,
       facilityName: 'Palace South Gate Multi-Level',
       facilityAddress: 'Bangalore-Nilgiri Rd, Mysuru',
       slotCode: selectedSlot.code,
       level: `Level ${selectedSlot.level}`,
       vehicle,
-      startTime: 'Today, 02:30 PM',
-      endTime: '04:30 PM',
-      durationHours,
+      startTime: `Today, ${formatClockTime(now)}`,
+      endTime: isUnlimited ? 'Open (Pay on Exit)' : formatClockTime(end),
+      durationHours: isUnlimited ? 0 : durationHours,
       totalAmount: total,
-      paymentMethod: 'UPI / Google Pay',
+      paymentMethod: isUnlimited ? 'UPI AutoPay (Metered)' : 'UPI / Google Pay',
       status: 'active',
       dateLabel: 'Today',
+      parkingMode: mode,
     };
     setBookings((prev) => [newBooking, ...prev]);
   };
@@ -169,18 +265,6 @@ export default function App() {
 
   return (
     <div className={`flex ${showDesktopSidebar ? 'flex-row' : 'flex-col'} min-h-[100dvh] bg-[#080B10] text-[#e1e2ea] antialiased selection:bg-[#00e5ff] selection:text-[#001f24] touch-scroll`}>
-      {/* Floating Return-to-Desktop pill if user manually switched to Mobile preview on a Laptop */}
-      {!isDesktop && modeOverride === 'mobile' && (
-        <button
-          type="button"
-          onClick={() => setModeOverride('auto')}
-          className="fixed top-3 right-3 z-[60] px-3 py-1.5 rounded-full bg-[#00e5ff] text-[#001f24] text-xs font-extrabold shadow-[0_0_18px_rgba(0,229,255,0.45)] flex items-center gap-1.5 hover:brightness-110 transition-all cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-[15px]">laptop_mac</span>
-          <span>Desktop Mode</span>
-        </button>
-      )}
-
       {/* Real-time Sensor Feedback Toast */}
       {liveToast && (
         <div
@@ -219,9 +303,7 @@ export default function App() {
           onSimulateSensorChange={handleSimulateSensorChange}
           userName={currentUser?.name || 'Alex Smith'}
           userRole={currentUser?.role || 'driver'}
-          hardwareLabel={hardwareLabel}
-          modeOverride={modeOverride}
-          onChangeModeOverride={setModeOverride}
+          locationLabel={liveLocation.displayCity}
         />
       )}
 
@@ -249,7 +331,7 @@ export default function App() {
                 <div className="absolute -top-24 -left-24 w-96 h-96 bg-[#00e5ff]/15 rounded-full blur-[120px] pointer-events-none" />
                 <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-[#aff833]/10 rounded-full blur-[120px] pointer-events-none" />
 
-                {/* Top Brand + Hardware Badge */}
+                {/* Top Brand */}
                 <div className="relative z-10 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-11 h-11 rounded-2xl bg-[#00e5ff] flex items-center justify-center text-[#001f24] font-black text-lg shadow-[0_0_24px_rgba(0,229,255,0.45)]">
@@ -258,13 +340,9 @@ export default function App() {
                     <div>
                       <div className="font-black text-2xl tracking-tight text-white leading-none">SpotIQ</div>
                       <div className="text-[11px] font-bold uppercase tracking-widest text-[#00e5ff] mt-1">
-                        Mysuru Smart City Grid
+                        {liveLocation.displayCity}
                       </div>
                     </div>
-                  </div>
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#141820] border border-white/10 text-xs font-semibold text-[#bac9cc]">
-                    <span className="material-symbols-outlined text-[16px] text-[#00e5ff]">laptop_mac</span>
-                    <span>Desktop Mode • {hardwareLabel}</span>
                   </div>
                 </div>
 
@@ -298,17 +376,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Bottom Quick Enter */}
+                {/* Bottom Footer */}
                 <div className="relative z-10 flex items-center justify-between text-xs text-[#849396] border-t border-white/10 pt-5">
-                  <span>Connected to Mysuru Smart City IoT & Google Maps</span>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentScreen('journey')}
-                    className="text-[#00e5ff] hover:underline font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Explore Live Map</span>
-                    <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
-                  </button>
+                  <span>Connected to Live GPS, IoT Telemetry & Google Maps</span>
                 </div>
               </div>
 
@@ -358,6 +428,7 @@ export default function App() {
             onNavigate={setCurrentScreen}
             slots={levelSlots}
             availableSlotsCount={availableCount}
+            liveLocation={liveLocation}
             isDesktop={isDesktop}
           />
         )}
@@ -372,6 +443,8 @@ export default function App() {
             onToggleSlotStatus={handleToggleSlotStatus}
             durationHours={durationHours}
             onUpdateDuration={setDurationHours}
+            parkingMode={parkingMode}
+            onChangeParkingMode={setParkingMode}
             activeLevel={activeLevel}
             onChangeLevel={setActiveLevel}
             isDesktop={isDesktop}
@@ -395,6 +468,7 @@ export default function App() {
               onNavigate={setCurrentScreen}
               selectedSlot={selectedSlot}
               durationHours={durationHours}
+              parkingMode={parkingMode}
               onConfirmBooking={handleConfirmBooking}
             />
           </div>
@@ -406,6 +480,10 @@ export default function App() {
             <ActiveParkingJourney
               onNavigate={setCurrentScreen}
               selectedSlot={selectedSlot}
+              session={parkingSession}
+              onExtendSession={handleExtendSession}
+              onSwitchToUnlimited={handleSwitchToUnlimited}
+              onEndUnlimitedSession={handleEndUnlimitedSession}
             />
           </div>
         )}
@@ -416,6 +494,10 @@ export default function App() {
             <MyBookings
               onNavigate={setCurrentScreen}
               bookings={bookings}
+              session={parkingSession}
+              onExtendSession={handleExtendSession}
+              onEndUnlimitedSession={handleEndUnlimitedSession}
+              ratePerHour={selectedSlot.ratePerHour || 30}
             />
           </div>
         )}

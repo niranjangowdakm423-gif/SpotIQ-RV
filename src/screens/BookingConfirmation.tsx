@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScreenId, Vehicle } from '../types.ts';
+import { ScreenId, Vehicle, ParkingMode } from '../types.ts';
 import { ParkingSlot, calculateTotalFare } from '../utils/parkingRules.ts';
 import { INITIAL_VEHICLES } from '../data/mockData.ts';
 
@@ -7,33 +7,39 @@ interface BookingConfirmationProps {
   onNavigate: (screen: ScreenId) => void;
   selectedSlot: ParkingSlot;
   durationHours: number;
-  onConfirmBooking: (vehicle: Vehicle, total: number) => void;
+  parkingMode: ParkingMode;
+  onConfirmBooking: (vehicle: Vehicle, total: number, mode: ParkingMode) => void;
 }
 
 export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
   onNavigate,
   selectedSlot,
   durationHours,
+  parkingMode,
   onConfirmBooking,
 }) => {
-  const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
+  const [vehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle>(INITIAL_VEHICLES[0]);
   const [isChangingVehicle, setIsChangingVehicle] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'fastag'>('upi');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const isUnlimited = parkingMode === 'unlimited';
   const fare = calculateTotalFare(durationHours, selectedSlot.ratePerHour || 30, 3.0, 0);
 
   const handleConfirm = () => {
     setIsSubmitting(true);
-    setToastMessage(`Locking Slot ${selectedSlot.code}...`);
+    setToastMessage(
+      isUnlimited
+        ? `Activating Unlimited Pass for Slot ${selectedSlot.code}...`
+        : `Locking Slot ${selectedSlot.code}...`
+    );
 
     setTimeout(() => {
-      onConfirmBooking(selectedVehicle, fare.totalPayable);
+      onConfirmBooking(selectedVehicle, isUnlimited ? 0 : fare.totalPayable, parkingMode);
       setIsSubmitting(false);
       onNavigate('active-journey');
-    }, 1000);
+    }, 800);
   };
 
   return (
@@ -172,10 +178,22 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
             </div>
             <div className="bg-[#191c21] p-3 rounded-xl flex flex-col gap-0.5 border border-white/5">
               <span className="text-[10px] text-[#849396] uppercase font-bold tracking-wider">Total Duration</span>
-              <span className="font-bold text-sm text-[#e1e2ea]">
-                {durationHours} {durationHours === 1 ? 'Hour' : 'Hours'}
-              </span>
-              <span className="text-xs text-[#bac9cc]">Until 04:30 PM</span>
+              {isUnlimited ? (
+                <>
+                  <span className="font-black text-sm text-[#00e5ff] flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[16px]">all_inclusive</span>
+                    Unlimited (Flex)
+                  </span>
+                  <span className="text-xs text-[#aff833]">Pay on exit • Leave anytime</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-bold text-sm text-[#e1e2ea]">
+                    {durationHours} {durationHours === 1 ? 'Hour' : 'Hours'}
+                  </span>
+                  <span className="text-xs text-[#bac9cc]">Fixed reservation window</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -244,33 +262,60 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
           </div>
 
           <div className="flex flex-col gap-2 text-xs">
-            <div className="flex items-center justify-between text-[#bac9cc]">
-              <span>Parking Fee ({durationHours} hrs @ ₹{selectedSlot.ratePerHour}/hr)</span>
-              <span className="font-bold text-[#e1e2ea]">₹{fare.parkingFee.toFixed(2)}</span>
-            </div>
-            <div className="flex items-center justify-between text-[#bac9cc]">
-              <span className="flex items-center gap-1">
-                Smart City Digital Convenience
-                <span className="material-symbols-outlined text-[13px] text-[#849396]" title="Automated barrier telemetry">info</span>
-              </span>
-              <span className="font-bold text-[#e1e2ea]">₹{fare.digitalConvenienceFee.toFixed(2)}</span>
-            </div>
-            <div className="flex items-center justify-between text-[#bac9cc]">
-              <span className="flex items-center gap-1">
-                SpotIQ Guaranteed Space Hold
-                <span className="bg-[#aff833]/20 text-[#aff833] text-[9px] font-extrabold px-1 rounded uppercase">PROMO</span>
-              </span>
-              <span className="font-bold text-[#aff833]">FREE (₹0.00)</span>
-            </div>
+            {isUnlimited ? (
+              <>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span>Live Metered Rate (Per-Minute Billing)</span>
+                  <span className="font-bold text-[#00e5ff]">
+                    ₹{selectedSlot.ratePerHour}/hr (₹{(selectedSlot.ratePerHour / 60).toFixed(2)}/min)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span>Upfront Hold / Deposit</span>
+                  <span className="font-bold text-[#aff833]">₹0.00</span>
+                </div>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span>Settlement Mode</span>
+                  <span className="font-bold text-[#e1e2ea]">Auto-billed on Exit (ANPR / UPI)</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span>Parking Fee ({durationHours} hrs @ ₹{selectedSlot.ratePerHour}/hr)</span>
+                  <span className="font-bold text-[#e1e2ea]">₹{fare.parkingFee.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span className="flex items-center gap-1">
+                    Smart City Digital Convenience
+                    <span className="material-symbols-outlined text-[13px] text-[#849396]" title="Automated barrier telemetry">info</span>
+                  </span>
+                  <span className="font-bold text-[#e1e2ea]">₹{fare.digitalConvenienceFee.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between text-[#bac9cc]">
+                  <span className="flex items-center gap-1">
+                    SpotIQ Guaranteed Space Hold
+                    <span className="bg-[#aff833]/20 text-[#aff833] text-[9px] font-extrabold px-1 rounded uppercase">PROMO</span>
+                  </span>
+                  <span className="font-bold text-[#aff833]">FREE (₹0.00)</span>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Total Payable Block */}
           <div className="bg-[#191c21] p-3 rounded-xl flex items-center justify-between border border-white/5">
             <div className="flex flex-col">
-              <span className="text-[10px] text-[#849396] uppercase font-bold tracking-wider">Total Payable Amount</span>
-              <span className="text-[10px] text-[#bac9cc]">Inclusive of all municipal taxes</span>
+              <span className="text-[10px] text-[#849396] uppercase font-bold tracking-wider">
+                {isUnlimited ? 'Due Now (Pay on Exit)' : 'Total Payable Amount'}
+              </span>
+              <span className="text-[10px] text-[#bac9cc]">
+                {isUnlimited ? 'Final bill calculated when you pick up your car' : 'Inclusive of all municipal taxes'}
+              </span>
             </div>
-            <span className="text-2xl font-black text-[#00e5ff] tracking-tight">₹{fare.totalPayable.toFixed(2)}</span>
+            <span className="text-2xl font-black text-[#00e5ff] tracking-tight">
+              ₹{isUnlimited ? '0.00' : fare.totalPayable.toFixed(2)}
+            </span>
           </div>
 
           {/* Payment Method Selector */}
@@ -342,7 +387,11 @@ export const BookingConfirmation: React.FC<BookingConfirmationProps> = ({
               </>
             ) : (
               <>
-                <span>Confirm & Hold Spot (₹{fare.totalPayable.toFixed(0)})</span>
+                <span>
+                  {isUnlimited
+                    ? 'Start Unlimited Parking Pass (₹0 Now)'
+                    : `Confirm & Hold Spot (₹${fare.totalPayable.toFixed(0)})`}
+                </span>
                 <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
               </>
             )}

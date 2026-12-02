@@ -1,4 +1,5 @@
 import React from 'react';
+import { ParkingMode } from '../types.ts';
 import { ParkingSlot, getStatusIndicatorDetails } from '../utils/parkingRules.ts';
 
 interface SlotIndicatorProps {
@@ -8,6 +9,7 @@ interface SlotIndicatorProps {
   onToggleStatus?: (slotId: string) => void;
   variant?: 'card' | 'badge' | 'compact';
   showSensorPulse?: boolean;
+  parkingMode?: ParkingMode;
 }
 
 export const SlotIndicator: React.FC<SlotIndicatorProps> = ({
@@ -17,6 +19,7 @@ export const SlotIndicator: React.FC<SlotIndicatorProps> = ({
   onToggleStatus,
   variant = 'card',
   showSensorPulse = true,
+  parkingMode = 'fixed',
 }) => {
   const currentStatus = isSelected ? 'selected' : slot.status;
   const meta = getStatusIndicatorDetails(currentStatus);
@@ -60,19 +63,24 @@ export const SlotIndicator: React.FC<SlotIndicatorProps> = ({
   const isAvailable = slot.status === 'available';
   const isOccupied = slot.status === 'occupied';
   const isReserved = slot.status === 'reserved';
+  const isBlockedForUnlimited = parkingMode === 'unlimited' && !slot.supportsUnlimited;
+  const canSelect = (isAvailable || isSelected) && !isBlockedForUnlimited;
 
   return (
     <div
       role="button"
-      tabIndex={isAvailable || isSelected ? 0 : -1}
-      aria-label={`Parking Slot ${slot.code}, ${meta.label}${slot.type === 'ev' ? ', EV charging available' : ''}`}
+      tabIndex={canSelect ? 0 : -1}
+      aria-disabled={isBlockedForUnlimited}
+      aria-label={`Parking Slot ${slot.code}, ${meta.label}${slot.supportsUnlimited ? ', Unlimited Flex eligible' : ', Fixed time only'}${slot.type === 'ev' ? ', EV charging available' : ''}`}
       onClick={() => {
-        if ((isAvailable || isSelected) && onSelect) {
+        if (canSelect && onSelect) {
           onSelect(slot);
         }
       }}
       className={`relative h-24 rounded-2xl p-2.5 flex flex-col justify-between text-left transition-all select-none ${
-        isSelected
+        isBlockedForUnlimited
+          ? 'bg-[#14171d]/60 border border-white/5 opacity-45 cursor-not-allowed'
+          : isSelected
           ? 'bg-[#272a30] border-2 border-[#00e5ff] shadow-[0_0_24px_rgba(0,229,255,0.35)] scale-[1.02] cursor-pointer'
           : isAvailable
           ? 'bg-[#191c21] hover:bg-[#1d2025] border border-[#aff833]/40 shadow-sm hover:border-[#aff833] cursor-pointer active:scale-[0.98]'
@@ -153,15 +161,35 @@ export const SlotIndicator: React.FC<SlotIndicatorProps> = ({
 
       {/* Middle: Status Pill or Tag */}
       <div className="my-0.5">
-        {isSelected ? (
-          <div className="bg-[#00e5ff]/20 px-2 py-0.5 rounded text-[10px] text-[#00e5ff] font-bold flex items-center gap-1 w-fit">
-            <span>⚡ 60kW EV Fast</span>
+        {isBlockedForUnlimited ? (
+          <div className="flex items-center gap-1">
+            <span className="text-[9px] font-extrabold text-[#849396] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 uppercase tracking-wider">
+              FIXED TIME ONLY
+            </span>
+          </div>
+        ) : isSelected ? (
+          <div className="flex items-center gap-1 flex-wrap">
+            {slot.type === 'ev' && (
+              <div className="bg-[#00e5ff]/20 px-1.5 py-0.5 rounded text-[9px] text-[#00e5ff] font-bold">
+                ⚡ EV Fast
+              </div>
+            )}
+            {slot.supportsUnlimited && (
+              <div className="bg-[#aff833]/20 px-1.5 py-0.5 rounded text-[9px] text-[#aff833] font-extrabold">
+                ∞ FLEX
+              </div>
+            )}
           </div>
         ) : isAvailable ? (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[10px] font-bold text-[#aff833] tracking-wider uppercase">
               ● VACANT
             </span>
+            {slot.supportsUnlimited && (
+              <span className="px-1.5 py-0.2 rounded bg-[#00e5ff]/15 text-[#00e5ff] border border-[#00e5ff]/30 text-[9px] font-extrabold">
+                ∞ FLEX
+              </span>
+            )}
           </div>
         ) : isOccupied ? (
           <div className="flex flex-col">

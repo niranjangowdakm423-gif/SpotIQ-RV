@@ -1,6 +1,5 @@
 import React from 'react';
 import { ScreenId } from '../types.ts';
-import { DeviceModeOverride } from '../hooks/useDeviceMode.ts';
 
 interface DesktopSidebarProps {
   currentScreen: ScreenId;
@@ -11,9 +10,7 @@ interface DesktopSidebarProps {
   onSimulateSensorChange: () => void;
   userName: string;
   userRole: 'driver' | 'renter';
-  hardwareLabel: string;
-  modeOverride: DeviceModeOverride;
-  onChangeModeOverride: (mode: DeviceModeOverride) => void;
+  locationLabel?: string;
 }
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
@@ -25,9 +22,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSimulateSensorChange,
   userName,
   userRole,
-  hardwareLabel,
-  modeOverride,
-  onChangeModeOverride,
+  locationLabel = 'Live GPS Grid',
 }) => {
   const navItems: {
     id: ScreenId;
@@ -40,7 +35,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
     {
       id: 'journey',
       label: 'Explore & Map',
-      subtitle: 'Live Mysuru Grid',
+      subtitle: 'Live GPS Grid',
       icon: 'map',
       matchScreens: ['journey', 'parking-details'],
     },
@@ -98,8 +93,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               <span className="font-black text-lg tracking-tight text-white leading-none">
                 SpotIQ
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#00e5ff] mt-1">
-                Mysuru Smart City
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[#00e5ff] mt-1 truncate max-w-[165px]">
+                {locationLabel}
               </span>
             </div>
           </div>
@@ -169,37 +164,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Device Info + User Profile */}
+      {/* Bottom User Profile */}
       <div className="flex flex-col gap-3 pt-4 border-t border-white/10">
-        {/* Hardware Mode Indicator & Switcher */}
-        <div className="rounded-xl bg-[#141820] border border-white/5 p-2.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#849396] font-semibold flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px] text-[#00e5ff]">laptop_mac</span>
-              {hardwareLabel}
-            </span>
-            <span className="text-[#00e5ff] font-bold uppercase">
-              {modeOverride === 'auto' ? 'Auto' : modeOverride}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1 bg-[#0b0e13] p-0.5 rounded-lg border border-white/5">
-            {(['auto', 'desktop', 'mobile'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => onChangeModeOverride(m)}
-                className={`py-1 rounded-md text-[10px] font-bold capitalize transition-colors cursor-pointer ${
-                  modeOverride === m
-                    ? 'bg-[#00e5ff] text-[#001f24]'
-                    : 'text-[#849396] hover:text-white'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Account Button */}
         <button
           type="button"

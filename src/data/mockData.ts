@@ -57,6 +57,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     ratePerHour: 30,
     pillarInfo: 'Pillar 13',
     distanceToLift: '18m',
+    supportsUnlimited: false,
   },
   {
     id: 'slot-b04',
@@ -69,6 +70,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     chargerType: '60kW CCS2 DC Fast',
     pillarInfo: 'Pillar 14 • Covered Spot',
     distanceToLift: '15m from Lift Lobby',
+    supportsUnlimited: true,
   },
   {
     id: 'slot-b05',
@@ -79,6 +81,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     ratePerHour: 30,
     pillarInfo: 'Pillar 15',
     distanceToLift: '14m',
+    supportsUnlimited: true,
   },
   {
     id: 'slot-b06',
@@ -90,6 +93,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     reservedUntil: 'Until 04:30 PM',
     pillarInfo: 'Pillar 16',
     distanceToLift: '12m',
+    supportsUnlimited: false,
   },
   {
     id: 'slot-b07',
@@ -100,6 +104,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     ratePerHour: 30,
     pillarInfo: 'Pillar 21 • Extra Wide',
     distanceToLift: '10m (Step-Free)',
+    supportsUnlimited: false,
   },
   {
     id: 'slot-b08',
@@ -110,6 +115,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     ratePerHour: 30,
     pillarInfo: 'Pillar 22',
     distanceToLift: '14m',
+    supportsUnlimited: true,
   },
   {
     id: 'slot-b09',
@@ -142,6 +148,7 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     ratePerHour: 30,
     pillarInfo: 'Pillar 25',
     distanceToLift: '24m',
+    supportsUnlimited: true,
   },
   {
     id: 'slot-b12',
@@ -153,27 +160,28 @@ export const INITIAL_SLOTS_B2: ParkingSlot[] = [
     reservedUntil: 'Express Valet',
     pillarInfo: 'Pillar 26',
     distanceToLift: '8m',
+    supportsUnlimited: false,
   },
 ];
 
 export const INITIAL_SLOTS_B1: ParkingSlot[] = [
-  { id: 'b1-01', code: 'A01', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-Z-1010' },
-  { id: 'b1-02', code: 'A02', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-B-2020' },
-  { id: 'b1-03', code: 'A03', level: 'B1', status: 'available', type: 'standard', ratePerHour: 40 },
-  { id: 'b1-04', code: 'A04', level: 'B1', status: 'available', type: 'standard', ratePerHour: 40 },
-  { id: 'b1-05', code: 'A05', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-C-3333' },
-  { id: 'b1-06', code: 'A06', level: 'B1', status: 'reserved', type: 'valet', ratePerHour: 40, reservedUntil: 'VIP Booking' },
-  { id: 'b1-07', code: 'A07', level: 'B1', status: 'available', type: 'accessible', ratePerHour: 40 },
-  { id: 'b1-08', code: 'A08', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-D-4444' },
+  { id: 'b1-01', code: 'A01', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-Z-1010', supportsUnlimited: false },
+  { id: 'b1-02', code: 'A02', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-B-2020', supportsUnlimited: false },
+  { id: 'b1-03', code: 'A03', level: 'B1', status: 'available', type: 'standard', ratePerHour: 40, supportsUnlimited: false },
+  { id: 'b1-04', code: 'A04', level: 'B1', status: 'available', type: 'standard', ratePerHour: 40, supportsUnlimited: true },
+  { id: 'b1-05', code: 'A05', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-C-3333', supportsUnlimited: false },
+  { id: 'b1-06', code: 'A06', level: 'B1', status: 'reserved', type: 'valet', ratePerHour: 40, reservedUntil: 'VIP Booking', supportsUnlimited: false },
+  { id: 'b1-07', code: 'A07', level: 'B1', status: 'available', type: 'accessible', ratePerHour: 40, supportsUnlimited: false },
+  { id: 'b1-08', code: 'A08', level: 'B1', status: 'occupied', type: 'standard', ratePerHour: 40, vehiclePlate: 'KA-09-D-4444', supportsUnlimited: true },
 ];
 
 export const INITIAL_SLOTS_B3: ParkingSlot[] = [
-  { id: 'b3-01', code: 'C01', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-E-5555' },
-  { id: 'b3-02', code: 'C02', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-F-6666' },
-  { id: 'b3-03', code: 'C03', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-G-7777' },
-  { id: 'b3-04', code: 'C04', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-H-8888' },
-  { id: 'b3-05', code: 'C05', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-I-9999' },
-  { id: 'b3-06', code: 'C06', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-J-0000' },
+  { id: 'b3-01', code: 'C01', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-E-5555', supportsUnlimited: true },
+  { id: 'b3-02', code: 'C02', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-F-6666', supportsUnlimited: true },
+  { id: 'b3-03', code: 'C03', level: 'B3', status: 'available', type: 'standard', ratePerHour: 20, supportsUnlimited: true },
+  { id: 'b3-04', code: 'C04', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-H-8888', supportsUnlimited: true },
+  { id: 'b3-05', code: 'C05', level: 'B3', status: 'available', type: 'standard', ratePerHour: 20, supportsUnlimited: true },
+  { id: 'b3-06', code: 'C06', level: 'B3', status: 'occupied', type: 'standard', ratePerHour: 20, vehiclePlate: 'KA-09-J-0000', supportsUnlimited: true },
 ];
 
 export const PALACE_FACILITY: Facility = {

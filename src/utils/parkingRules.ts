@@ -13,6 +13,12 @@ export interface ParkingSlot {
   chargerType?: string;
   pillarInfo?: string;
   distanceToLift?: string;
+  supportsUnlimited?: boolean;
+  dimensions?: {
+    widthM: number;
+    depthM: number;
+    heightM: number;
+  };
 }
 
 export interface FareCalculation {

@@ -1,5 +1,7 @@
 import { ParkingSlot } from './utils/parkingRules.ts';
 
+export type ParkingMode = 'fixed' | 'unlimited';
+
 export type ScreenId =
   | 'auth-driver'
   | 'auth-renter'
@@ -35,6 +37,7 @@ export interface Booking {
   paymentMethod: string;
   status: 'active' | 'upcoming' | 'completed' | 'cancelled';
   dateLabel: string;
+  parkingMode?: ParkingMode;
 }
 
 export interface Facility {

@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ScreenId } from '../types.ts';
 import { ParkingSlot } from '../utils/parkingRules.ts';
+import { LiveLocationState } from '../hooks/useLiveLocation.ts';
 
 interface ConnectedJourneyFlowProps {
   onNavigate: (screen: ScreenId) => void;
   slots: ParkingSlot[];
   availableSlotsCount: number;
+  liveLocation: LiveLocationState;
   isDesktop?: boolean;
 }
 
@@ -28,94 +30,113 @@ interface ParkingFacility {
 export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
   onNavigate,
   availableSlotsCount,
+  liveLocation,
   isDesktop = false,
 }) => {
   const [activeFilter, setActiveFilter] = useState<'closest' | 'ev' | 'covered' | 'lowest'>('closest');
-  const [searchQuery, setSearchQuery] = useState('Mysore Palace East Gate');
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('palace-mlcp');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [customMapQuery, setCustomMapQuery] = useState<string | null>(null);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('live-central-mlcp');
   const [mapLayer, setMapLayer] = useState<'m' | 'k'>('m'); // 'm' = Roadmap, 'k' = Satellite
   const [zoomLevel, setZoomLevel] = useState<number>(16);
   const [isNavigatingLive, setIsNavigatingLive] = useState<boolean>(false);
   const [gpsToast, setGpsToast] = useState<string | null>(null);
 
-  // List of real Mysuru Smart City Parking Facilities with real GPS coordinates
-  const facilities: ParkingFacility[] = [
-    {
-      id: 'palace-mlcp',
-      name: 'Palace South Gate MLCP',
-      shortName: 'Palace MLCP',
-      address: 'Bangalore-Nilgiri Rd, Agrahara, Chamrajpura, Mysuru',
-      ratePerHour: 30,
-      availableCount: availableSlotsCount + 33,
-      totalCount: 120,
-      walkDistance: '180m',
-      walkTime: '3 min walk',
-      lat: 12.3051,
-      lng: 76.6551,
-      status: 'selected',
-      amenities: ['Covered Multi-Level', '4x 60kW DC Fast EV', '24/7 CCTV & Valet'],
-    },
-    {
-      id: 'devaraja-underground',
-      name: 'Devaraja Market Underground Bay',
-      shortName: 'Devaraja Bay',
-      address: 'Sayyaji Rao Rd, Devaraja Mohalla, Mysuru',
-      ratePerHour: 20,
-      availableCount: 14,
-      totalCount: 50,
-      walkDistance: '420m',
-      walkTime: '6 min walk',
-      lat: 12.3094,
-      lng: 76.6515,
-      status: 'available',
-      amenities: ['Underground Secure', 'CCTV Monitored', 'Two-Wheeler Zone'],
-    },
-    {
-      id: 'suburban-bus-stand',
-      name: 'Suburban Bus Stand Bay Plaza',
-      shortName: 'Suburban Plaza',
-      address: 'Bangalore-Nilgiri Rd, Lashkar Mohalla, Mysuru',
-      ratePerHour: 40,
-      availableCount: 22,
-      totalCount: 80,
-      walkDistance: '550m',
-      walkTime: '8 min walk',
-      lat: 12.3115,
-      lng: 76.6578,
-      status: 'available',
-      amenities: ['Transit Hub Ingress', 'FASTag Enabled', 'Car Wash Bay'],
-    },
-    {
-      id: 'chamundi-ingress',
-      name: 'Chamundi Hill Foot Ingress',
-      shortName: 'Chamundi Bay',
-      address: 'Chamundi Hill Rd, Siddhartha Layout, Mysuru',
-      ratePerHour: 25,
-      availableCount: 0,
-      totalCount: 60,
-      walkDistance: '1.2km',
-      walkTime: '15 min walk',
-      lat: 12.2980,
-      lng: 76.6660,
-      status: 'full',
-      amenities: ['Open Lot', 'Tourist Shuttle Hub', 'EV Charging Spot'],
-    },
-  ];
+  // Sync search bar placeholder/value with detected live area once GPS resolves
+  useEffect(() => {
+    if (liveLocation.status === 'ready' && liveLocation.area) {
+      setSearchQuery(`${liveLocation.area}, ${liveLocation.city}`);
+      setCustomMapQuery(null);
+    }
+  }, [liveLocation.status, liveLocation.area, liveLocation.city]);
+
+  // Dynamically generate nearby smart parking hubs anchored to the user's REAL live GPS coordinates
+  const facilities: ParkingFacility[] = useMemo(() => {
+    const baseLat = liveLocation.coords?.lat ?? 0;
+    const baseLng = liveLocation.coords?.lng ?? 0;
+    const areaLabel = liveLocation.area || 'Your Area';
+    const cityLabel = liveLocation.city && liveLocation.status === 'ready' ? liveLocation.city : 'Near You';
+
+    return [
+      {
+        id: 'live-central-mlcp',
+        name: `${areaLabel} Central Multi-Level`,
+        shortName: `${areaLabel} MLCP`,
+        address: `${areaLabel}, ${cityLabel}`,
+        ratePerHour: 30,
+        availableCount: availableSlotsCount + 12,
+        totalCount: 120,
+        walkDistance: '180m',
+        walkTime: '3 min walk',
+        lat: baseLat + 0.0012,
+        lng: baseLng + 0.0009,
+        status: 'selected',
+        amenities: ['Covered Multi-Level', '4x 60kW DC Fast EV', '∞ Flex Bays Available'],
+      },
+      {
+        id: 'live-underground',
+        name: `${areaLabel} Underground Smart Bay`,
+        shortName: 'Underground Bay',
+        address: `Main Approach Rd, ${areaLabel}, ${cityLabel}`,
+        ratePerHour: 20,
+        availableCount: 14,
+        totalCount: 50,
+        walkDistance: '380m',
+        walkTime: '5 min walk',
+        lat: baseLat - 0.0018,
+        lng: baseLng + 0.0015,
+        status: 'available',
+        amenities: ['Underground Secure', 'CCTV Monitored', 'Two-Wheeler Zone'],
+      },
+      {
+        id: 'live-transit-plaza',
+        name: `${cityLabel} Transit Bay Plaza`,
+        shortName: 'Transit Plaza',
+        address: `Commercial Corridor, ${cityLabel}`,
+        ratePerHour: 40,
+        availableCount: 22,
+        totalCount: 80,
+        walkDistance: '520m',
+        walkTime: '7 min walk',
+        lat: baseLat + 0.0024,
+        lng: baseLng - 0.0016,
+        status: 'available',
+        amenities: ['FASTag Enabled', 'ANPR Auto-Gate', 'EV Charging'],
+      },
+      {
+        id: 'live-park-ride',
+        name: `${areaLabel} East Express Lot`,
+        shortName: 'East Express',
+        address: `East Access Rd, ${areaLabel}`,
+        ratePerHour: 25,
+        availableCount: 0,
+        totalCount: 60,
+        walkDistance: '850m',
+        walkTime: '11 min walk',
+        lat: baseLat - 0.0028,
+        lng: baseLng - 0.0021,
+        status: 'full',
+        amenities: ['Open Lot', 'Shuttle Hub', 'EV Spot'],
+      },
+    ];
+  }, [liveLocation.coords, liveLocation.area, liveLocation.city, liveLocation.status, availableSlotsCount]);
 
   const activeFacility = facilities.find((f) => f.id === selectedFacilityId) || facilities[0];
 
-  // Real Google Maps Live Embed URL
-  const googleMapsEmbedUrl = `https://maps.google.com/maps?q=${activeFacility.lat},${activeFacility.lng}+(${encodeURIComponent(
-    activeFacility.name
-  )})&t=${mapLayer}&z=${zoomLevel}&ie=UTF8&iwloc=&output=embed`;
+  // Real Google Maps Live Embed URL centered on user's live GPS (or custom search)
+  const googleMapsEmbedUrl = customMapQuery
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(customMapQuery)}&t=${mapLayer}&z=${zoomLevel}&ie=UTF8&iwloc=&output=embed`
+    : liveLocation.coords
+    ? `https://maps.google.com/maps?q=${activeFacility.lat},${activeFacility.lng}+(${encodeURIComponent(
+        activeFacility.name
+      )})&t=${mapLayer}&z=${zoomLevel}&ie=UTF8&iwloc=&output=embed`
+    : null;
 
   // Start Real Google Maps Turn-by-Turn GPS Navigation
   const handleStartGoogleMapsNavigation = (facility: ParkingFacility) => {
     setIsNavigatingLive(true);
     setGpsToast(`Launching Google Maps GPS to ${facility.name}...`);
 
-    // Universal Google Maps Driving Navigation Link
-    // Opens native Google Maps app on Android / iOS with voice guidance, or desktop directions tab
     const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${facility.lat},${facility.lng}&travelmode=driving`;
     window.open(gmapsUrl, '_blank', 'noopener,noreferrer');
 
@@ -128,7 +149,6 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
     e.preventDefault();
     if (!searchQuery.trim()) return;
 
-    // Search facility match or open map query
     const queryLower = searchQuery.toLowerCase();
     const match = facilities.find(
       (f) =>
@@ -138,11 +158,12 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
     );
 
     if (match) {
+      setCustomMapQuery(null);
       setSelectedFacilityId(match.id);
       setGpsToast(`Located: ${match.name}`);
     } else {
-      setSelectedFacilityId('palace-mlcp');
-      setGpsToast(`Searching Google Maps for "${searchQuery}" in Mysuru...`);
+      setCustomMapQuery(searchQuery.trim());
+      setGpsToast(`Showing Google Maps for "${searchQuery.trim()}"`);
     }
 
     setTimeout(() => setGpsToast(null), 3000);
@@ -176,15 +197,18 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
 
             <button
               type="button"
-              onClick={() => onNavigate('parking-details')}
-              className="flex items-center gap-1 min-h-[38px] px-2.5 py-1 rounded-full bg-[#191c21] hover:bg-[#1d2025] transition-colors text-left border border-white/5 truncate"
+              onClick={() => liveLocation.refreshLocation()}
+              title="Refresh Live GPS Location"
+              className="flex items-center gap-1 min-h-[38px] px-2.5 py-1 rounded-full bg-[#191c21] hover:bg-[#1d2025] transition-colors text-left border border-white/5 truncate cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[#00e5ff] text-[17px] shrink-0">near_me</span>
+              <span className="material-symbols-outlined text-[#00e5ff] text-[17px] shrink-0">my_location</span>
               <div className="flex flex-col min-w-0">
-                <span className="text-[9px] text-[#bac9cc] uppercase tracking-wider font-bold truncate">Palace Hub</span>
+                <span className="text-[9px] text-[#aff833] uppercase tracking-wider font-bold truncate">
+                  {liveLocation.status === 'ready' ? 'Live GPS' : liveLocation.status === 'locating' ? 'Locating...' : 'Tap for GPS'}
+                </span>
                 <span className="text-[12px] text-[#e1e2ea] font-semibold flex items-center gap-0.5 leading-tight truncate">
-                  Mysuru, KA
-                  <span className="material-symbols-outlined text-[14px] text-[#bac9cc]">keyboard_arrow_down</span>
+                  {liveLocation.displayCity}
+                  <span className="material-symbols-outlined text-[14px] text-[#bac9cc]">refresh</span>
                 </span>
               </div>
             </button>
@@ -298,12 +322,16 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Where to park in Mysuru?"
+                  placeholder="Search destination or area..."
                   className="bg-transparent text-[#e1e2ea] text-sm font-semibold placeholder:text-[#849396] focus:outline-none w-full truncate"
                 />
                 <div className="flex items-center gap-1 text-[#bac9cc] text-[10px] uppercase font-bold tracking-wider">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#aff833] shrink-0 animate-ping" />
-                  <span className="truncate">Mysuru Smart City Live Grid • Google Maps</span>
+                  <span className="truncate">
+                    {liveLocation.status === 'ready'
+                      ? `${liveLocation.displayCity} Live Grid • Google Maps`
+                      : 'Detecting Live GPS Location • Google Maps'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -383,15 +411,46 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
               : 'h-[380px] -mt-1'
           }`}
         >
-          {/* Real Google Map Live Iframe */}
-          <iframe
-            title="Google Maps - Mysuru Smart Parking"
-            src={googleMapsEmbedUrl}
-            className="w-full h-full border-0 brightness-[0.9] contrast-[1.1]"
-            loading="lazy"
-            allowFullScreen
-            referrerPolicy="no-referrer-when-downgrade"
-          />
+          {/* Real Google Map Live Iframe OR Live GPS Request State */}
+          {googleMapsEmbedUrl ? (
+            <iframe
+              title="Google Maps - Live Smart Parking"
+              src={googleMapsEmbedUrl}
+              className="w-full h-full border-0 brightness-[0.9] contrast-[1.1]"
+              loading="lazy"
+              allowFullScreen
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#0d1118] gap-3">
+              <div className="w-14 h-14 rounded-2xl bg-[#00e5ff]/15 border border-[#00e5ff]/35 flex items-center justify-center text-[#00e5ff]">
+                <span className={`material-symbols-outlined text-[30px] ${liveLocation.status === 'locating' ? 'animate-spin' : ''}`}>
+                  {liveLocation.status === 'locating' ? 'progress_activity' : 'location_searching'}
+                </span>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">
+                  {liveLocation.status === 'locating'
+                    ? 'Detecting Your Live Location...'
+                    : 'Live GPS Location Needed'}
+                </h3>
+                <p className="text-xs text-[#849396] max-w-xs mt-1">
+                  {liveLocation.errorMessage ||
+                    'Allow browser location access so SpotIQ can load live parking bays around you.'}
+                </p>
+              </div>
+              {liveLocation.status !== 'locating' && (
+                <button
+                  type="button"
+                  onClick={() => liveLocation.refreshLocation()}
+                  className="px-4 py-2 rounded-full bg-[#00e5ff] text-[#001f24] text-xs font-extrabold flex items-center gap-1.5 shadow-[0_0_16px_rgba(0,229,255,0.4)] cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">my_location</span>
+                  <span>Enable Live GPS</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Floating Map Floating Tools (Top Right) */}
           <div className="absolute right-3 top-3 flex flex-col gap-2 z-20">
@@ -399,13 +458,15 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
             <button
               type="button"
               onClick={() => {
-                setSelectedFacilityId('palace-mlcp');
+                setCustomMapQuery(null);
+                setSelectedFacilityId('live-central-mlcp');
                 setZoomLevel(16);
-                setGpsToast('Centered on Mysore Palace South Gate MLCP');
+                liveLocation.refreshLocation();
+                setGpsToast('Recentering on your live GPS location...');
                 setTimeout(() => setGpsToast(null), 2500);
               }}
-              title="Recenter Map to Palace MLCP"
-              className="w-10 h-10 rounded-full bg-[#101319]/90 backdrop-blur-md text-[#00e5ff] flex items-center justify-center shadow-xl active:scale-95 transition-all border border-white/10"
+              title="Recenter Map to Your Live GPS Location"
+              className="w-10 h-10 rounded-full bg-[#101319]/90 backdrop-blur-md text-[#00e5ff] flex items-center justify-center shadow-xl active:scale-95 transition-all border border-white/10 cursor-pointer"
             >
               <span className="material-symbols-outlined text-[20px]">my_location</span>
             </button>
@@ -519,7 +580,9 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
                 4 available
               </span>
             </div>
-            <span className="text-[10px] text-[#849396] uppercase tracking-wider font-semibold">Mysuru Central</span>
+            <span className="text-[10px] text-[#849396] uppercase tracking-wider font-semibold">
+              {liveLocation.area}
+            </span>
           </div>
 
           {/* Filter Chips */}
@@ -679,7 +742,7 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
           {/* List of other nearby spots (Tapping switches the active Google Map location!) */}
           <div className="mt-3 flex flex-col gap-2">
             <span className="text-[11px] font-bold text-[#849396] uppercase tracking-wider px-1">
-              Other Parking Bays in Mysuru
+              Other Nearby Parking Bays
             </span>
 
             {facilities
@@ -752,7 +815,7 @@ export const ConnectedJourneyFlow: React.FC<ConnectedJourneyFlowProps> = ({
 
           <div className="mt-4 flex items-center justify-center gap-1.5 text-[#bac9cc] text-[10px] font-bold uppercase tracking-wider opacity-75">
             <span className="w-1.5 h-1.5 rounded-full bg-[#aff833] animate-pulse" />
-            <span>Connected to Google Maps & Mysuru Smart City IoT Sensors</span>
+            <span>Connected to Live GPS, Google Maps & Smart City IoT Sensors</span>
           </div>
         </div>
       </main>

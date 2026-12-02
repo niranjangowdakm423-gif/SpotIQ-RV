@@ -1,13 +1,25 @@
 import React, { useState } from 'react';
 import { ScreenId, Booking } from '../types.ts';
 import { INITIAL_BOOKINGS } from '../data/mockData.ts';
+import { ParkingSessionState } from '../hooks/useParkingSession.ts';
 
 interface MyBookingsProps {
   onNavigate: (screen: ScreenId) => void;
   bookings?: Booking[];
+  session?: ParkingSessionState;
+  onExtendSession?: (minutes: number) => void;
+  onEndUnlimitedSession?: () => void;
+  ratePerHour?: number;
 }
 
-export const MyBookings: React.FC<MyBookingsProps> = ({ onNavigate, bookings = INITIAL_BOOKINGS }) => {
+export const MyBookings: React.FC<MyBookingsProps> = ({
+  onNavigate,
+  bookings = INITIAL_BOOKINGS,
+  session,
+  onExtendSession,
+  onEndUnlimitedSession,
+  ratePerHour = 30,
+}) => {
   const [activeTab, setActiveTab] = useState<'active' | 'upcoming' | 'completed' | 'cancelled'>('active');
   const [searchFilter, setSearchFilter] = useState('');
   const [showQrModal, setShowQrModal] = useState(false);
@@ -193,9 +205,27 @@ export const MyBookings: React.FC<MyBookingsProps> = ({ onNavigate, bookings = I
                 <span className="w-2.5 h-2.5 rounded-full bg-[#aff833] animate-pulse shadow-[0_0_8px_#aff833]" />
                 <span className="text-[10px] font-black text-[#aff833] tracking-widest uppercase">ACTIVE NOW</span>
               </div>
-              <div className="flex items-center gap-1 text-xs text-[#00e5ff] font-bold bg-[#1d2025] px-2.5 py-1 rounded-full border border-white/5">
-                <span className="material-symbols-outlined text-[15px]">timer</span>
-                <span>01h 14m left</span>
+              <div
+                className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border font-mono tabular-nums ${
+                  session?.mode === 'unlimited'
+                    ? 'text-[#00e5ff] bg-[#0e1920] border-[#00e5ff]/40'
+                    : session?.isExpired
+                    ? 'text-[#ff5964] bg-[#281418] border-[#ff5964]/40'
+                    : session?.isExpiringSoon
+                    ? 'text-[#ffb300] bg-[#261d08] border-[#ffb300]/40 animate-pulse'
+                    : 'text-[#00e5ff] bg-[#1d2025] border-white/5'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  {session?.mode === 'unlimited' ? 'all_inclusive' : 'timer'}
+                </span>
+                <span>
+                  {session
+                    ? session.mode === 'unlimited'
+                      ? `${session.formattedElapsed} • ₹${session.runningCost.toFixed(2)}`
+                      : session.formattedCountdown
+                    : '01h 14m left'}
+                </span>
               </div>
             </div>
 
@@ -236,6 +266,42 @@ export const MyBookings: React.FC<MyBookingsProps> = ({ onNavigate, bookings = I
                 </span>
               </div>
             </div>
+
+            {/* One-Tap Remote Session Extension Row (Fixed) OR End Unlimited Stay */}
+            {session?.mode === 'unlimited' ? (
+              !session.isCheckedOut &&
+              onEndUnlimitedSession && (
+                <button
+                  type="button"
+                  onClick={onEndUnlimitedSession}
+                  className="w-full h-10 rounded-xl bg-[#aff833] hover:brightness-110 text-[#0b0e0c] text-xs font-black flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[17px]">exit_to_app</span>
+                  <span>End Unlimited Stay & Pay (₹{session.runningCost.toFixed(2)})</span>
+                </button>
+              )
+            ) : (
+              onExtendSession && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onExtendSession(30)}
+                    className="h-10 rounded-xl bg-[#272a30] hover:bg-[#32353b] text-[#00e5ff] border border-[#00e5ff]/30 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">more_time</span>
+                    <span>+30m (+₹{Math.round(ratePerHour / 2)})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onExtendSession(60)}
+                    className="h-10 rounded-xl bg-[#aff833]/15 hover:bg-[#aff833]/25 text-[#aff833] border border-[#aff833]/35 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add_alarm</span>
+                    <span>+1h (+₹{ratePerHour})</span>
+                  </button>
+                </div>
+              )
+            )}
 
             {/* Interactive Pass Actions */}
             <div className="flex items-center gap-2 pt-1">

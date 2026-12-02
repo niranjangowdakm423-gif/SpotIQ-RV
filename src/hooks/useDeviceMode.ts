@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 
 export type DeviceMode = 'desktop' | 'mobile';
-export type DeviceModeOverride = 'auto' | DeviceMode;
 
 interface NavigatorUAData {
   mobile?: boolean;
@@ -56,7 +55,6 @@ export function useDeviceMode() {
   const [detected, setDetected] = useState<{ device: DeviceMode; label: string }>(() =>
     detectHardwareDevice()
   );
-  const [modeOverride, setModeOverride] = useState<DeviceModeOverride>('auto');
 
   useEffect(() => {
     const update = () => setDetected(detectHardwareDevice());
@@ -68,15 +66,10 @@ export function useDeviceMode() {
     };
   }, []);
 
-  const activeMode: DeviceMode = modeOverride === 'auto' ? detected.device : modeOverride;
-
   return {
-    activeMode,
-    isDesktop: activeMode === 'desktop',
-    isMobile: activeMode === 'mobile',
-    detectedDevice: detected.device,
+    activeMode: detected.device,
+    isDesktop: detected.device === 'desktop',
+    isMobile: detected.device === 'mobile',
     hardwareLabel: detected.label,
-    modeOverride,
-    setModeOverride,
   };
 }

@@ -1,20 +1,61 @@
 import React, { useState } from 'react';
 import { ScreenId } from '../types.ts';
 import { ParkingSlot } from '../utils/parkingRules.ts';
+import { ParkingSessionState } from '../hooks/useParkingSession.ts';
 
 interface ActiveParkingJourneyProps {
   onNavigate: (screen: ScreenId) => void;
   selectedSlot: ParkingSlot;
+  session: ParkingSessionState;
+  onExtendSession: (minutes: number) => void;
+  onSwitchToUnlimited: () => void;
+  onEndUnlimitedSession: () => void;
 }
 
-export const ActiveParkingJourney: React.FC<ActiveParkingJourneyProps> = ({ onNavigate, selectedSlot }) => {
-  const [isExtended, setIsExtended] = useState(false);
+export const ActiveParkingJourney: React.FC<ActiveParkingJourneyProps> = ({
+  onNavigate,
+  selectedSlot,
+  session,
+  onExtendSession,
+  onSwitchToUnlimited,
+  onEndUnlimitedSession,
+}) => {
   const [gpsActive, setGpsActive] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const handleExtend = () => {
-    setIsExtended(true);
-    setToastMessage('Reservation Extended (+1h)! Updated window until 05:30 PM.');
+  const isUnlimited = session.mode === 'unlimited';
+  const ratePerHour = selectedSlot.ratePerHour || 30;
+  const cost30m = Math.round(ratePerHour / 2);
+  const cost1h = ratePerHour;
+
+  const handleQuickExtend = (minutes: number) => {
+    onExtendSession(minutes);
+    const label = minutes === 60 ? '+1 hour' : `+${minutes} mins`;
+    setToastMessage(`Extended remotely by ${label} — no need to return to your car!`);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleSwitchUnlimited = () => {
+    onSwitchToUnlimited();
+    setToastMessage('Switched to ∞ Unlimited Stay! Metered live per minute — leave whenever you want.');
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleEndUnlimited = () => {
+    onEndUnlimitedSession();
+    setToastMessage(`Session ended & settled (₹${session.runningCost.toFixed(2)} via UPI AutoPay). Exit gate unlocked!`);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleEnableAlerts = async () => {
+    await session.requestNotificationPermission();
+    setToastMessage('Browser 15-minute expiry alerts enabled!');
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleTestExpiryAlert = () => {
+    session.simulateNearExpiry();
+    setToastMessage('Simulated 14m 55s left — 15-minute expiry alert triggered!');
     setTimeout(() => setToastMessage(null), 3500);
   };
 
@@ -258,62 +299,324 @@ export const ActiveParkingJourney: React.FC<ActiveParkingJourneyProps> = ({ onNa
           </div>
         </section>
 
-        {/* Active Session Timer & Countdown Card */}
-        <section className="p-4 rounded-2xl bg-[#191c21] border border-white/5 flex flex-col gap-2.5 shadow-md">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[#aff833] text-[20px]">timer</span>
-              <span className="font-bold text-sm text-[#e1e2ea]">Reserved Window</span>
+        {/* 15-Minute Expiry Warning Banner (Appears automatically when <= 15m left) */}
+        {(session.isExpiringSoon || session.isExpired) && (
+          <section
+            className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl ${
+              session.isExpired
+                ? 'bg-[#281418] border-[#ff5964]/60 text-[#ff5964]'
+                : 'bg-[#261d08] border-[#ffb300]/60 text-[#ffb300]'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="material-symbols-outlined text-[22px] animate-bounce shrink-0 mt-0.5">
+                notifications_active
+              </span>
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider">
+                  {session.isExpired ? 'Parking Window Expired' : 'Expiring in Under 15 Minutes'}
+                </h3>
+                <p className="text-xs text-[#e1e2ea] mt-0.5">
+                  Slot {selectedSlot.code} {session.isExpired ? 'ended' : `ends at ${session.formattedEndTime}`}. Extend remotely right now without returning to your car.
+                </p>
+              </div>
             </div>
-            <span className="text-xs font-black text-[#aff833]">
-              {isExtended ? '3 hrs remaining' : '2 hrs remaining'}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleQuickExtend(30)}
+                className="px-3 py-2 rounded-xl bg-[#ffb300] text-[#1a1300] font-black text-xs hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+              >
+                +30m (₹{cost30m})
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickExtend(60)}
+                className="px-3 py-2 rounded-xl bg-[#aff833] text-[#0b0e0c] font-black text-xs hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+              >
+                +1h (₹{cost1h})
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Active Session Timer Card: ∞ Unlimited Pay-As-You-Park OR Fixed Countdown */}
+        {isUnlimited ? (
+          <section className="p-4 sm:p-5 rounded-2xl bg-[#191c21] border border-[#00e5ff]/45 flex flex-col gap-3.5 shadow-[0_0_24px_rgba(0,229,255,0.14)]">
+            {/* Top Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#00e5ff] text-[22px]">all_inclusive</span>
+                <div>
+                  <span className="font-black text-sm text-white">Unlimited Pay-As-You-Park</span>
+                  <span className="ml-2 px-2 py-0.5 rounded-full bg-[#00e5ff]/15 text-[#00e5ff] text-[10px] font-extrabold uppercase">
+                    {session.isCheckedOut ? 'Checked Out' : 'No Expiry'}
+                  </span>
+                </div>
+              </div>
+
+              {!session.isCheckedOut && (
+                <button
+                  type="button"
+                  onClick={() => session.simulateElapsedBoost(30)}
+                  title="Fast-forward +30m to test live metered billing"
+                  className="px-2.5 py-1 rounded-full bg-[#272a30] hover:bg-[#32353b] text-[#00e5ff] text-[10px] font-bold border border-[#00e5ff]/30 transition-colors cursor-pointer"
+                >
+                  +30m Demo
+                </button>
+              )}
+            </div>
+
+            {/* Live Elapsed Stopwatch + Running Bill */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#0e1218] rounded-2xl p-4 border border-white/5">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest font-bold text-[#849396]">
+                  {session.isCheckedOut ? 'Total Stay Duration' : 'Live Elapsed Time'}
+                </span>
+                <div className="text-3xl sm:text-4xl font-black tracking-wider font-mono tabular-nums text-[#00e5ff] mt-0.5">
+                  {session.formattedElapsed}
+                </div>
+                <span className="text-[11px] text-[#849396] mt-1 block">
+                  Entry: <strong className="text-[#e1e2ea]">{session.formattedStartTime}</strong> • Open Exit
+                </span>
+              </div>
+
+              <div className="sm:text-right flex flex-col sm:items-end justify-center border-t sm:border-t-0 sm:border-l border-white/10 pt-3 sm:pt-0 sm:pl-4">
+                <span className="text-[10px] uppercase tracking-widest font-bold text-[#849396]">
+                  {session.isCheckedOut ? 'Final Settled Bill' : 'Live Running Bill'}
+                </span>
+                <div className="text-3xl sm:text-4xl font-black text-[#aff833] font-mono tabular-nums mt-0.5">
+                  ₹{session.runningCost.toFixed(2)}
+                </div>
+                <span className="text-[11px] text-[#bac9cc] mt-1">
+                  Metered @ ₹{ratePerHour}/hr (₹{(ratePerHour / 60).toFixed(2)}/min)
+                </span>
+              </div>
+            </div>
+
+            {/* Action Area */}
+            {session.isCheckedOut ? (
+              <div className="p-3.5 rounded-xl bg-[#121f00] border border-[#aff833]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-[#aff833] font-bold">
+                  <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                  <span>Paid ₹{session.runningCost.toFixed(2)} via UPI AutoPay • Exit Gate ANPR Unlocked</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('slot-select')}
+                  className="px-3 py-1.5 rounded-lg bg-[#aff833] text-[#0b0e0c] font-black text-[11px] shrink-0 cursor-pointer"
+                >
+                  Book New Spot
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={handleEndUnlimited}
+                  className="w-full h-12 rounded-xl bg-[#aff833] hover:brightness-110 text-[#0b0e0c] font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(175,248,51,0.3)] active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px]">exit_to_app</span>
+                  <span>End Stay & Pay on Exit (₹{session.runningCost.toFixed(2)})</span>
+                </button>
+                <p className="text-[11px] text-[#849396] text-center">
+                  Take as long as you need — your bay stays reserved with zero overstay penalties until you pick up your car.
+                </p>
+              </div>
+            )}
+          </section>
+        ) : (
+        <section
+          className={`p-4 sm:p-5 rounded-2xl bg-[#191c21] border flex flex-col gap-3.5 shadow-xl transition-colors ${
+            session.isExpired
+              ? 'border-[#ff5964]/50'
+              : session.isExpiringSoon
+              ? 'border-[#ffb300]/60 shadow-[0_0_24px_rgba(255,179,0,0.18)]'
+              : 'border-white/10'
+          }`}
+        >
+          {/* Top Row: Live Timer Title + Notification Status */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                className={`material-symbols-outlined text-[20px] ${
+                  session.isExpired
+                    ? 'text-[#ff5964]'
+                    : session.isExpiringSoon
+                    ? 'text-[#ffb300] animate-pulse'
+                    : 'text-[#aff833]'
+                }`}
+              >
+                timer
+              </span>
+              <div>
+                <span className="font-bold text-sm text-[#e1e2ea]">Live Active Pass Timer</span>
+                {session.totalExtendedMinutes > 0 && (
+                  <span className="ml-2 px-2 py-0.5 rounded-full bg-[#00e5ff]/15 text-[#00e5ff] text-[10px] font-extrabold">
+                    +{session.totalExtendedMinutes}m extended
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Browser 15m Notification Status / Enable Pill */}
+            <div className="flex items-center gap-1.5">
+              {session.notificationPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={handleEnableAlerts}
+                  className="px-2.5 py-1 rounded-full bg-[#00e5ff]/15 hover:bg-[#00e5ff]/25 text-[#00e5ff] border border-[#00e5ff]/35 text-[10px] font-extrabold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[13px]">notifications</span>
+                  <span>Enable 15m Alert</span>
+                </button>
+              )}
+              {session.notificationPermission === 'granted' && (
+                <span className="px-2.5 py-1 rounded-full bg-[#aff833]/15 text-[#aff833] border border-[#aff833]/30 text-[10px] font-extrabold flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">notifications_active</span>
+                  <span>15m Alert Armed</span>
+                </span>
+              )}
+              {(session.notificationPermission === 'denied' ||
+                session.notificationPermission === 'unsupported') && (
+                <span className="px-2.5 py-1 rounded-full bg-[#272a30] text-[#bac9cc] border border-white/10 text-[10px] font-bold flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[13px]">campaign</span>
+                  <span>In-App 15m Alert</span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={handleTestExpiryAlert}
+                title="Jump timer to 14:55 remaining to test the 15-minute expiry alert"
+                className="px-2 py-1 rounded-full bg-[#272a30] hover:bg-[#32353b] text-[#ffb300] text-[10px] font-bold border border-[#ffb300]/25 transition-colors cursor-pointer"
+              >
+                Test 15m Alert
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between text-[#bac9cc] text-xs">
-            <span>Entry: 02:30 PM</span>
-            <span>Valid until: {isExtended ? '05:30 PM' : '04:30 PM'}</span>
+          {/* Real-Time HH:MM:SS Countdown Readout */}
+          <div className="flex items-end justify-between bg-[#0e1218] rounded-2xl p-4 border border-white/5">
+            <div>
+              <span className="text-[10px] uppercase tracking-widest font-bold text-[#849396]">
+                Time Remaining
+              </span>
+              <div
+                className={`text-3xl sm:text-4xl font-black tracking-wider font-mono tabular-nums mt-0.5 ${
+                  session.isExpired
+                    ? 'text-[#ff5964]'
+                    : session.isExpiringSoon
+                    ? 'text-[#ffb300]'
+                    : 'text-[#aff833]'
+                }`}
+              >
+                {session.formattedCountdown}
+              </div>
+            </div>
+            <div className="text-right text-xs flex flex-col gap-1">
+              <span className="text-[#849396]">
+                Entry: <strong className="text-[#e1e2ea]">{session.formattedStartTime}</strong>
+              </span>
+              <span className="text-[#849396]">
+                Valid until:{' '}
+                <strong className={session.isExpiringSoon ? 'text-[#ffb300]' : 'text-[#00e5ff]'}>
+                  {session.formattedEndTime}
+                </strong>
+              </span>
+            </div>
           </div>
 
           {/* Live Dynamic Countdown Bar */}
           <div className="w-full h-2.5 rounded-full bg-[#272a30] overflow-hidden relative">
             <div
-              className="h-full bg-[#aff833] rounded-full transition-all duration-500 shadow-[0_0_8px_rgba(175,248,51,0.5)]"
-              style={{ width: isExtended ? '92%' : '82%' }}
+              className={`h-full rounded-full transition-all duration-700 ${
+                session.isExpired
+                  ? 'bg-[#ff5964]'
+                  : session.isExpiringSoon
+                  ? 'bg-[#ffb300] shadow-[0_0_10px_rgba(255,179,0,0.6)]'
+                  : 'bg-[#aff833] shadow-[0_0_8px_rgba(175,248,51,0.5)]'
+              }`}
+              style={{ width: `${session.progressPercent}%` }}
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] text-[#849396] uppercase font-bold tracking-wider">
-            <span>RESERVATION CONFIRMED</span>
-            <span>GRACE BUFFER +15M</span>
+          {/* One-Tap Remote Extension Buttons (+30m / +1h) */}
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex items-center justify-between text-[10px] uppercase font-bold tracking-wider">
+              <span className="text-[#bac9cc] flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px] text-[#00e5ff]">bolt</span>
+                One-Tap Remote Extension (No Return to Car)
+              </span>
+              <span className="text-[#849396]">Grace Buffer +15m</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                id="extend30mBtn"
+                onClick={() => handleQuickExtend(30)}
+                className="h-12 px-3 rounded-xl bg-[#272a30] hover:bg-[#32353b] text-[#00e5ff] border border-[#00e5ff]/35 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">more_time</span>
+                <span>Extend +30m</span>
+                <span className="px-1.5 py-0.5 rounded bg-[#00e5ff]/15 text-[10px]">+₹{cost30m}</span>
+              </button>
+
+              <button
+                type="button"
+                id="extend1hBtn"
+                onClick={() => handleQuickExtend(60)}
+                className="h-12 px-3 rounded-xl bg-[#aff833] hover:brightness-110 text-[#0b0e0c] font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_0_18px_rgba(175,248,51,0.3)] transition-all active:scale-[0.98] cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">add_alarm</span>
+                <span>Extend +1h</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px]">+₹{cost1h}</span>
+              </button>
+            </div>
+
+            {/* Switch to Unlimited Stay mid-trip (Only on ∞ Flex eligible bays) */}
+            {selectedSlot.supportsUnlimited ? (
+              <button
+                type="button"
+                onClick={handleSwitchUnlimited}
+                className="w-full py-2.5 px-3 rounded-xl bg-[#0e1920] hover:bg-[#13232d] border border-[#00e5ff]/30 text-[#00e5ff] text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">all_inclusive</span>
+                <span>Not sure when you&apos;re coming back? Switch to Unlimited Stay</span>
+              </button>
+            ) : (
+              <div className="w-full py-2 px-3 rounded-xl bg-[#14171d] border border-white/5 text-[#849396] text-[11px] font-semibold text-center">
+                Slot {selectedSlot.code} is a Fixed-Time bay — use +30m / +1h above to extend remotely.
+              </div>
+            )}
+
+            {/* Extension History Chips */}
+            {session.extensionHistory.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                {session.extensionHistory.slice(0, 4).map((ext) => (
+                  <span
+                    key={ext.id}
+                    className="px-2.5 py-0.5 rounded-full bg-[#0e1218] border border-[#aff833]/25 text-[10px] font-bold text-[#aff833]"
+                  >
+                    ✓ +{ext.minutesAdded === 60 ? '1h' : `${ext.minutesAdded}m`} (₹{ext.extraCost}) at {ext.timestamp}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </section>
+        )}
 
-        {/* Interactive Action Controls (2-Column Buttons) */}
-        <section className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            id="extendTimeBtn"
-            onClick={handleExtend}
-            className={`h-12 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-[0.98] ${
-              isExtended
-                ? 'bg-[#aff833] text-[#223600]'
-                : 'bg-[#272a30] hover:bg-[#32353b] text-[#00e5ff] border border-[#00e5ff]/30'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">
-              {isExtended ? 'done' : 'more_time'}
-            </span>
-            <span>{isExtended ? 'Extended (+1h)' : 'Extend Time (+1h)'}</span>
-          </button>
-
+        {/* Secondary Navigation Action */}
+        <section className="flex">
           <button
             type="button"
             onClick={() => onNavigate('my-bookings')}
-            className="h-12 px-3 rounded-full bg-[#191c21] hover:bg-[#272a30] text-[#e1e2ea] font-bold text-xs flex items-center justify-center gap-1.5 border border-white/5 transition-transform active:scale-[0.98]"
+            className="w-full h-12 px-4 rounded-full bg-[#191c21] hover:bg-[#272a30] text-[#e1e2ea] font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 transition-transform active:scale-[0.98] cursor-pointer"
           >
             <span className="material-symbols-outlined text-[18px] text-[#00e5ff]">receipt_long</span>
-            <span>View All Bookings</span>
+            <span>View All Bookings & Receipts</span>
           </button>
         </section>
 
